@@ -86,10 +86,10 @@
   </div>
 
   <script>
-    // ==== SET THIS to your public /macros/s/.../exec URL ====
+    // === ENTER YOUR PUBLIC /macros/s/.../exec URL HERE ===
     const FLOW_URL = "https://script.google.com/macros/s/AKfycbxBk64O8QugT0ir0tORJclzFkTzMPfaStmd9np-CsMHh4tzG03eHtp-GwmbOKGNOeIT/exec";
-    // ========================================================
 
+    // --- Data for dropdowns ---
     const GPU_GROUPS = [
       { label: 'NVIDIA Data Center', items: [
         'H200 SXM (141GB)','H100 SXM (80GB)','H100 PCIe (80GB)','A100 SXM (80GB)',
@@ -99,127 +99,67 @@
       { label: 'Other / Edge', items: [ 'Grace Hopper GH200','Consumer RTX 4090 (24GB)','Other (specify in Notes)' ]}
     ];
 
+    // --- Helpers ---
     const rowsEl = document.getElementById('rows');
     const totalEl = document.getElementById('total');
     const msgEl = document.getElementById('msg');
 
-    function showMsg(kind, text){
-      msgEl.className = 'msg ' + (kind === 'error' ? 'error' : 'success');
-      msgEl.style.display = 'block';
-      msgEl.textContent = text;
-    }
-    function clearMsg(){ msgEl.style.display = 'none'; msgEl.textContent=''; msgEl.className='msg'; }
+    function showMsg(kind, text){ msgEl.className = 'msg ' + (kind==='error'?'error':'success'); msgEl.style.display='block'; msgEl.textContent = text; }
+    function clearMsg(){ msgEl.style.display='none'; msgEl.textContent=''; msgEl.className='msg'; }
 
     function makeSelect(id){
-      const sel = document.createElement('select');
-      sel.id = id; sel.required = true;
-      const placeholder = document.createElement('option');
-      placeholder.value=''; placeholder.textContent='Select a GPU…'; placeholder.selected = true; placeholder.disabled = true;
-      sel.appendChild(placeholder);
-      GPU_GROUPS.forEach(g=>{
-        const og = document.createElement('optgroup'); og.label = g.label;
-        g.items.forEach(item=>{ const opt=document.createElement('option'); opt.value=item; opt.textContent=item; og.appendChild(opt); });
-        sel.appendChild(og);
-      });
+      const sel = document.createElement('select'); sel.id = id; sel.required = true;
+      const placeholder = document.createElement('option'); placeholder.value=''; placeholder.textContent='Select a GPU…'; placeholder.selected=true; placeholder.disabled=true; sel.appendChild(placeholder);
+      GPU_GROUPS.forEach(g=>{ const og=document.createElement('optgroup'); og.label=g.label; g.items.forEach(it=>{ const o=document.createElement('option'); o.value=it; o.textContent=it; og.appendChild(o); }); sel.appendChild(og); });
       return sel;
     }
-    function makeQtyInput(id){
-      const inp = document.createElement('input');
-      inp.type='number'; inp.min='1'; inp.step='1'; inp.placeholder='1'; inp.id=id;
-      inp.addEventListener('input', updateTotal);
-      return inp;
-    }
+    function makeQtyInput(id){ const inp=document.createElement('input'); inp.type='number'; inp.min='1'; inp.step='1'; inp.placeholder='1'; inp.id=id; inp.addEventListener('input', updateTotal); return inp; }
+
     function rowTemplate(index){
       const row = document.createElement('div'); row.className='row'; row.dataset.index=index;
-      const gWrap = document.createElement('div'); const gLabel = document.createElement('label'); gLabel.textContent='GPU model'; gLabel.setAttribute('for',`gpu-${index}`); const gSel = makeSelect(`gpu-${index}`); gWrap.appendChild(gLabel); gWrap.appendChild(gSel);
-      const qWrap = document.createElement('div'); const qLabel = document.createElement('label'); qLabel.textContent='Quantity'; qLabel.setAttribute('for',`qty-${index}`); const qInp = makeQtyInput(`qty-${index}`); qWrap.appendChild(qLabel); qWrap.appendChild(qInp);
-      const bWrap = document.createElement('div'); const btn = document.createElement('button'); btn.type='button'; btn.className='btn danger'; btn.textContent='Remove'; btn.addEventListener('click',()=>{ row.remove(); updateTotal(); }); bWrap.appendChild(btn);
+      const gWrap=document.createElement('div'); const gLabel=document.createElement('label'); gLabel.textContent='GPU model'; gLabel.setAttribute('for',`gpu-${index}`); const gSel=makeSelect(`gpu-${index}`); gWrap.appendChild(gLabel); gWrap.appendChild(gSel);
+      const qWrap=document.createElement('div'); const qLabel=document.createElement('label'); qLabel.textContent='Quantity'; qLabel.setAttribute('for',`qty-${index}`); const qInp=makeQtyInput(`qty-${index}`); qWrap.appendChild(qLabel); qWrap.appendChild(qInp);
+      const bWrap=document.createElement('div'); const btn=document.createElement('button'); btn.type='button'; btn.className='btn danger'; btn.textContent='Remove'; btn.addEventListener('click',()=>{ row.remove(); updateTotal(); }); bWrap.appendChild(btn);
       row.appendChild(gWrap); row.appendChild(qWrap); row.appendChild(bWrap); return row;
     }
+
     function addRow(){ rowsEl.appendChild(rowTemplate(rowsEl.children.length)); }
-    function updateTotal(){
-      let sum = 0; [...rowsEl.querySelectorAll(\"input[id^='qty-']\")].forEach(inp=>{ const v = parseInt(inp.value||'0',10); if(Number.isFinite(v)) sum += v; });
-      totalEl.textContent = String(sum);
-    }
-    function getSelections(){
-      const out = []; [...rowsEl.children].forEach(row=>{
-        const sel=row.querySelector('select'), qty=row.querySelector('input');
-        const model=sel.value, q=parseInt(qty.value||'0',10);
-        if(model && q>0) out.push({ model, qty:q });
-      }); return out;
-    }
 
-    // Primary: simple POST (text/plain) — no preflight
-    async function postJSON(url, payload){
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(payload)
+    function updateTotal(){ let sum=0; [...rowsEl.querySelectorAll("input[id^='qty-']")].forEach(inp=>{ const v=parseInt(inp.value||'0',10); if(Number.isFinite(v)) sum+=v; }); totalEl.textContent=String(sum); }
+
+    function getSelections(){ const out=[]; [...rowsEl.children].forEach(row=>{ const sel=row.querySelector('select'); const qty=row.querySelector('input'); const model=sel.value; const q=parseInt(qty.value||'0',10); if(model && q>0) out.push({model, qty:q}); }); return out; }
+
+    // Simple POST (no preflight)
+    async function postJSON(url, payload){ const res = await fetch(url,{ method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify(payload) }); return res.ok; }
+
+    // GET beacon fallback
+    function beaconGET(url, payload){ return new Promise(resolve=>{ try{ const b64=btoa(unescape(encodeURIComponent(JSON.stringify(payload)))); const img=new Image(); img.onload=()=>resolve(true); img.onerror=()=>resolve(true); img.src=`${url}?p=${encodeURIComponent(b64)}&t=${Date.now()}`; }catch(_){ resolve(false); } }); }
+
+    // --- Wire up UI once DOM is ready ---
+    document.addEventListener('DOMContentLoaded', ()=>{
+      document.getElementById('add-row').addEventListener('click', addRow);
+      document.getElementById('reset-btn').addEventListener('click', ()=>{ document.getElementById('survey-form').reset(); rowsEl.innerHTML=''; addRow(); updateTotal(); clearMsg(); });
+      addRow(); // <-- create first row immediately
+
+      const submitBtn=document.getElementById('submit-btn');
+      submitBtn.addEventListener('click', async ()=>{
+        if (submitBtn.disabled) return; clearMsg();
+        const name=document.getElementById('name').value.trim(); const email=document.getElementById('email').value.trim();
+        if(!name){ showMsg('error','Please enter your name.'); return; }
+        if(!email){ showMsg('error','Please enter a contact email.'); return; }
+        const selections=getSelections(); if(selections.length===0){ showMsg('error','Select at least one GPU with quantity > 0.'); return; }
+
+        const payload={ submittedAt:new Date().toISOString(), respondent:{ name,email, org:document.getElementById('org').value.trim(), useCase:document.getElementById('usecase').value.trim(), notes:document.getElementById('notes').value.trim() }, selections, totals:{ totalGPUs: selections.reduce((s,r)=>s+r.qty,0) } };
+
+        submitBtn.disabled=true; const original=submitBtn.textContent; submitBtn.textContent='Submitting…';
+        try{
+          let ok=false;
+          if(!FLOW_URL || FLOW_URL.indexOf('script.google.com')===-1){ showMsg('error','Set FLOW_URL to your public /macros/s/.../exec URL.'); }
+          else { ok = await postJSON(FLOW_URL, payload); if(!ok) ok = await beaconGET(FLOW_URL, payload); }
+          if(ok) showMsg('success','Thanks! Your response was recorded.'); else showMsg('error','Submission failed. Check your Web App permissions.');
+        }catch(e){ showMsg('error','Network blocked. Try Incognito or another network.'); }
+        finally{ submitBtn.disabled=false; submitBtn.textContent=original; }
       });
-      return res.ok;
-    }
-
-    // Fallback: GET image beacon with base64 payload to /exec?p=...
-    function beaconGET(url, payload){
-      return new Promise((resolve) => {
-        try {
-          const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
-          const img = new Image();
-          img.onload = () => resolve(true);
-          img.onerror = () => resolve(true); // even if opaque, Apps Script still handled it
-          img.src = `${url}?p=${encodeURIComponent(b64)}&t=${Date.now()}`;
-        } catch (_) {
-          resolve(false);
-        }
-      });
-    }
-
-    // Init rows
-    document.getElementById('add-row').addEventListener('click', addRow);
-    document.getElementById('reset-btn').addEventListener('click', ()=>{ document.getElementById('survey-form').reset(); rowsEl.innerHTML=''; addRow(); updateTotal(); clearMsg(); });
-    addRow();
-
-    // Submit
-    const submitBtn = document.getElementById('submit-btn');
-    submitBtn.addEventListener('click', async ()=>{
-      if (submitBtn.disabled) return;
-      clearMsg();
-
-      const name = document.getElementById('name').value.trim();
-      const email = document.getElementById('email').value.trim();
-      if(!name){ showMsg('error','Please enter your name.'); return; }
-      if(!email){ showMsg('error','Please enter a contact email.'); return; }
-      const selections = getSelections();
-      if(selections.length===0){ showMsg('error','Select at least one GPU with quantity > 0.'); return; }
-
-      const payload = {
-        submittedAt: new Date().toISOString(),
-        respondent: {
-          name, email,
-          org: document.getElementById('org').value.trim(),
-          useCase: document.getElementById('usecase').value.trim(),
-          notes: document.getElementById('notes').value.trim()
-        },
-        selections,
-        totals: { totalGPUs: selections.reduce((s,r)=>s+r.qty,0) }
-      };
-
-      submitBtn.disabled = true; const original = submitBtn.textContent; submitBtn.textContent = 'Submitting…';
-      try {
-        let ok = false;
-        if (!FLOW_URL || !/^https:\\/\\/.+\\/exec$/.test(FLOW_URL)) {
-          showMsg('error','Configure FLOW_URL with your public /macros/s/.../exec URL.'); 
-        } else {
-          ok = await postJSON(FLOW_URL, payload);
-          if (!ok) ok = await beaconGET(FLOW_URL, payload); // fallback always “writes”
-        }
-        if (ok) showMsg('success','Thanks! Your response was recorded.');
-        else showMsg('error','Submission failed. Check your Web App permissions.');
-      } catch (e) {
-        showMsg('error','Network blocked. Try Incognito or another network.');
-      } finally {
-        submitBtn.disabled = false; submitBtn.textContent = original;
-      }
     });
   </script>
 </body>
